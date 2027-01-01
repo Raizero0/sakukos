@@ -1950,6 +1950,52 @@ def _():
         storage.reset_data_demo()
 
 
+@tes("Thread baru (tempat on_click berjalan) memulihkan konteks lewat pemulih; tanpa pemulih jatuh ke folder data biasa")
+def _():
+    import threading
+    folder = Path(tempfile.mkdtemp(prefix="sakukos_pemulih_"))
+    hasil = {}
+
+    def di_thread(nama):
+        hasil[nama] = (storage.folder_perubahan(), storage.cloud_aktif())
+
+    storage.pasang_pemulih(lambda: (storage.clear_cloud(), storage.set_demo_dir(folder)))
+    try:
+        t = threading.Thread(target=di_thread, args=("dengan",)); t.start(); t.join()
+        storage.pasang_pemulih(None)
+        t = threading.Thread(target=di_thread, args=("tanpa",)); t.start(); t.join()
+    finally:
+        storage.pasang_pemulih(None)
+        shutil.rmtree(folder, ignore_errors=True)
+    assert hasil["dengan"] == (folder, False)
+    assert hasil["tanpa"] == (storage.data_dir(), False)
+
+
+@tes("UI: tombol on_click (Tambah tujuan) di mode demo per sesi menulis ke folder sesi dan langsung tampil di halaman")
+def _():
+    import os
+    import threading
+    os.environ["SAKUKOS_DEMO_PER_SESI"] = "1"
+    folder = Path(tempfile.mkdtemp(prefix="sakukos_demo_tes_"))
+    try:
+        storage.pasang_pemulih(lambda: (storage.clear_cloud(), storage.set_demo_dir(folder)))
+        hasil = {}
+
+        def callback():                  # meniru on_click: thread baru, belum ada set_demo_dir
+            storage.buat_tujuan("U001", "Laptop", 0, 0)
+
+        t = threading.Thread(target=callback); t.start(); t.join()
+        assert any(f.name.endswith("tujuan_tabungan.csv") for f in folder.iterdir())
+        assert not any(f.name.endswith("tujuan_tabungan.csv") for f in storage.data_dir().iterdir())
+        storage.set_demo_dir(folder)
+        assert "Laptop" in storage.load_tujuan("U001")["nama"].tolist()
+    finally:
+        os.environ["SAKUKOS_DEMO_PER_SESI"] = "0"
+        storage.pasang_pemulih(None)
+        storage.set_demo_dir(None)
+        shutil.rmtree(folder, ignore_errors=True)
+
+
 def _jalankan(daftar, lulus, gagal) -> None:
     for nama, fn in daftar:
         try:

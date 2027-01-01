@@ -146,6 +146,17 @@ def siapkan_demo_sesi() -> None:
     storage.set_demo_dir(folder)
 
 
+def pulihkan_konteks() -> None:
+    """Dipanggil storage kalau thread belum disiapkan (yaitu saat fungsi on_click berjalan, sebelum badan skrip):
+    bentuk ulang konteks yang sama seperti di awal eksekusi skrip."""
+    storage.clear_cloud()
+    siapkan_demo_sesi()
+    if st.session_state.get("mode_app") == "Akun saya":
+        k = st.session_state.get("supa_klien")
+        if k is not None and k.sesi:
+            storage.set_cloud(k)
+
+
 def konfigurasi_supabase():
     try:
         return supa.konfigurasi(st.secrets)
@@ -157,6 +168,7 @@ def konfigurasi_supabase():
 def main() -> None:
     st.sidebar.markdown('<div class="sk-logo"><i>💰</i>SakuKos</div>'
                         '<div class="sk-tag">Pengatur uang saku mahasiswa kos</div>', unsafe_allow_html=True)
+    storage.pasang_pemulih(pulihkan_konteks)
     storage.clear_cloud()                      # setiap eksekusi mulai dari mode demo; mode akun mengaktifkannya lagi
     siapkan_demo_sesi()
     cfg = konfigurasi_supabase()

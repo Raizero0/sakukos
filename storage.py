@@ -110,13 +110,34 @@ def data_dir() -> Path:
 # tidak melihat/menghapus data demo satu sama lain. File Excel asli tetap dibaca dari data_dir() (dipakai bersama).
 _demo = threading.local()
 
+# Streamlit menjalankan fungsi on_click SEBELUM badan skrip, di thread baru yang belum punya konteks (folder demo /
+# klien akun). Tanpa pemulihan, aksi tombol (mis. "Tambah tujuan") tertulis ke tempat yang salah. Karena itu aplikasi
+# mendaftarkan fungsi pemulih; fungsi ini dipanggil otomatis kalau thread belum disiapkan.
+_konteks = threading.local()
+_pemulih = None
+
+
+def pasang_pemulih(fungsi) -> None:
+    global _pemulih
+    _pemulih = fungsi
+
+
+def _pastikan_konteks() -> None:
+    if getattr(_konteks, "siap", False):
+        return
+    _konteks.siap = True          # cegah rekursi: pemulih sendiri memanggil set_demo_dir/set_cloud
+    if _pemulih is not None:
+        _pemulih()
+
 
 def set_demo_dir(path) -> None:
     """Pakai folder khusus untuk perubahan demo di thread (sesi) ini. None = folder data biasa."""
+    _konteks.siap = True
     _demo.dir = Path(path) if path else None
 
 
 def folder_perubahan() -> Path:
+    _pastikan_konteks()
     return getattr(_demo, "dir", None) or _DATA_DIR
 
 
@@ -223,16 +244,19 @@ ZONA_LOKAL = "Asia/Jakarta"
 
 def set_cloud(klien) -> None:
     """Aktifkan mode cloud untuk sesi (thread) ini. Dipanggil di awal setiap eksekusi skrip."""
+    _konteks.siap = True
     _cloud.klien = klien
     _cloud.memo = {}
 
 
 def clear_cloud() -> None:
+    _konteks.siap = True
     _cloud.klien = None
     _cloud.memo = {}
 
 
 def cloud_aktif() -> bool:
+    _pastikan_konteks()
     return getattr(_cloud, "klien", None) is not None
 
 
